@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Folio</string>
+    <string name="tagline">Warm Editorial Academic Planner</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_timetable">Timetable</string>
+    <string name="tab_tasks">Tasks</string>
+    <string name="tab_focus">Focus</string>
+    <string name="tab_profile">Profile</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

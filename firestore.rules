@@ -1,0 +1,309 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Root default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptionalIntRange(data, key, minVal, maxVal) {
+      return !(key in data) || data[key] == null || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalTimestamp(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is timestamp && data[key] <= request.time);
+    }
+
+    function isValidPlanCategory(val) {
+      return val in ['TIMETABLE', 'FOCUS', 'CONTENT', 'PERSONAL', 'FAITH', 'BREAK'];
+    }
+
+    function isValidPlanPriority(val) {
+      return val in ['HIGH', 'NORMAL', 'FLEX'];
+    }
+
+    function isValidSessionType(val) {
+      return val in ['LECTURE', 'LAB', 'SEMINAR', 'TUTORIAL', 'OTHER'];
+    }
+
+    function isValidDeadlineCategory(val) {
+      return val in ['ASSIGNMENT', 'QUIZ', 'MIDTERM', 'FINAL', 'PROJECT'];
+    }
+
+    function isValidDeadlinePriority(val) {
+      return val in ['LOW', 'MEDIUM', 'HIGH'];
+    }
+
+    function isValidPlanItemList(listVal) {
+      return listVal is list && listVal.size() <= 24 &&
+        (listVal.size() == 0 || (
+          listVal[0] is map &&
+          isBoundedString(listVal[0].id, 1, 64) &&
+          isBoundedString(listVal[0].title, 1, 120) &&
+          listVal[0].startMinutes is int && listVal[0].startMinutes >= 0 && listVal[0].startMinutes <= 1439 &&
+          listVal[0].endMinutes is int && listVal[0].endMinutes > listVal[0].startMinutes && listVal[0].endMinutes <= 1440 &&
+          isValidPlanCategory(listVal[0].category) &&
+          isValidPlanPriority(listVal[0].priority) &&
+          listVal[0].completed is bool &&
+          isBoundedString(listVal[0].notes, 0, 300)
+        ));
+    }
+
+    // --- Folio Validation Blueprints ---
+    function isValidTimetableEntry(data) {
+      return isBoundedString(data.title, 1, 100) &&
+        data.dayOfWeek is int && data.dayOfWeek >= 1 && data.dayOfWeek <= 7 &&
+        data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes <= 1439 &&
+        data.endMinutes is int && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        isBoundedString(data.location, 0, 100) &&
+        isValidPlanCategory(data.category) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidDailyPlan(data) {
+      return data.confirmed is bool &&
+        isBoundedString(data.focusNote, 0, 240) &&
+        isBoundedString(data.aiSummary, 0, 600) &&
+        isValidPlanItemList(data.items) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidFolioClass(data) {
+      return isBoundedString(data.title, 1, 160) &&
+        data.dayOfWeek is int && data.dayOfWeek >= 1 && data.dayOfWeek <= 7 &&
+        data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes <= 1439 &&
+        data.endMinutes is int && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        isOptionalBoundedString(data, 'courseCode', 40) &&
+        isOptionalBoundedString(data, 'room', 100) &&
+        isOptionalBoundedString(data, 'building', 100) &&
+        isOptionalBoundedString(data, 'instructor', 120) &&
+        isOptionalBoundedString(data, 'colorKey', 40) &&
+        isOptionalBoundedString(data, 'notes', 500) &&
+        isOptionalBoundedString(data, 'userId', 128) &&
+        (!( 'sessionType' in data ) || isValidSessionType(data.sessionType)) &&
+        isOptionalIntRange(data, 'reminderMinutesOverride', 0, 240) &&
+        isOptionalTimestamp(data, 'createdAt') &&
+        isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidDeadline(data) {
+      return isBoundedString(data.title, 1, 160) &&
+        data.dueEpochMillis is int && data.dueEpochMillis >= 0 &&
+        isOptionalBoundedString(data, 'courseCode', 40) &&
+        isOptionalBoundedString(data, 'classId', 128) &&
+        isOptionalBoundedString(data, 'notes', 1000) &&
+        isOptionalBoundedString(data, 'userId', 128) &&
+        (!( 'category' in data ) || isValidDeadlineCategory(data.category)) &&
+        (!( 'priority' in data ) || isValidDeadlinePriority(data.priority)) &&
+        isOptionalBool(data, 'completed') &&
+        isOptionalBool(data, 'isCompleted') &&
+        isOptionalBool(data, 'reminderEnabled') &&
+        isOptionalTimestamp(data, 'createdAt') &&
+        isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidFocusSession(data) {
+      return isBoundedString(data.title, 1, 160) &&
+        data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 360 &&
+        isOptionalBoundedString(data, 'courseCode', 40) &&
+        isOptionalBoundedString(data, 'userId', 128) &&
+        isOptionalIntRange(data, 'completedAtMillis', 0, 9999999999999) &&
+        isOptionalTimestamp(data, 'completedAt') &&
+        isOptionalTimestamp(data, 'createdAt');
+    }
+
+    function isValidSettings(data) {
+      return isOptionalBoundedString(data, 'userId', 128) &&
+        isOptionalBoundedString(data, 'themeId', 40) &&
+        isOptionalBoundedString(data, 'themeMode', 24) &&
+        isOptionalBoundedString(data, 'defaultTone', 60) &&
+        isOptionalBoundedString(data, 'defaultEmojiLevel', 24) &&
+        isOptionalBoundedString(data, 'defaultLength', 24) &&
+        isOptionalBoundedString(data, 'defaultAudience', 200) &&
+        isOptionalIntRange(data, 'defaultHashtagCount', 0, 12) &&
+        isOptionalBoundedString(data, 'defaultBibleTranslation', 24) &&
+        isOptionalBool(data, 'fastModeEnabled') &&
+        isOptionalBool(data, 'autoDetectContext') &&
+        isOptionalBool(data, 'autoSuggestScripture') &&
+        isOptionalBool(data, 'eveningPromptEnabled') &&
+        isOptionalIntRange(data, 'eveningPromptMinutes', 0, 1439) &&
+        isOptionalIntRange(data, 'defaultReminderMinutes', 0, 240) &&
+        isOptionalBool(data, 'morningBriefingEnabled') &&
+        isOptionalIntRange(data, 'morningBriefingHour', 0, 23) &&
+        isOptionalIntRange(data, 'morningBriefingMinute', 0, 59) &&
+        isOptionalBool(data, 'deadlineRemindersEnabled') &&
+        isOptionalBool(data, 'showWeekend') &&
+        isOptionalBoundedString(data, 'semesterLabel', 80) &&
+        isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // --- Shared User-Scoped Collections (Owner-Isolated) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId) && (!('userId' in incoming()) || incoming().userId == userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/timetable/{entryId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(entryId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(entryId) &&
+        incoming().keys().hasAll([
+          'title', 'dayOfWeek', 'startMinutes', 'endMinutes',
+          'location', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'dayOfWeek', 'startMinutes', 'endMinutes',
+          'location', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt <= request.time &&
+        isValidTimetableEntry(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(entryId) &&
+        isValidTimetableEntry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'dayOfWeek', 'startMinutes', 'endMinutes',
+          'location', 'category', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+
+    match /users/{userId}/dailyPlans/{dateKey} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(dateKey);
+
+      allow create: if isOwner(userId) &&
+        isValidId(dateKey) &&
+        incoming().keys().hasAll([
+          'confirmed', 'focusNote', 'aiSummary', 'items', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'confirmed', 'focusNote', 'aiSummary', 'items', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt <= request.time &&
+        isValidDailyPlan(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(dateKey) &&
+        isValidDailyPlan(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'confirmed', 'focusNote', 'aiSummary', 'items', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(dateKey);
+    }
+
+    match /users/{userId}/classes/{classId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(classId);
+      allow create, update: if isOwner(userId) && isValidId(classId) &&
+        (!('userId' in incoming()) || incoming().userId == userId) &&
+        isValidFolioClass(incoming());
+      allow delete: if isOwner(userId) && isValidId(classId);
+    }
+
+    match /users/{userId}/deadlines/{deadlineId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(deadlineId);
+      allow create, update: if isOwner(userId) && isValidId(deadlineId) &&
+        (!('userId' in incoming()) || incoming().userId == userId) &&
+        isValidDeadline(incoming());
+      allow delete: if isOwner(userId) && isValidId(deadlineId);
+    }
+
+    match /users/{userId}/focusSessions/{sessionId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(sessionId);
+      allow create, update: if isOwner(userId) && isValidId(sessionId) &&
+        (!('userId' in incoming()) || incoming().userId == userId) &&
+        isValidFocusSession(incoming());
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(settingId);
+      allow list: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidId(settingId) &&
+        (!('userId' in incoming()) || incoming().userId == userId) &&
+        isValidSettings(incoming());
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+
+    // Companion Folio collections (tasks / tutor / sessions) — owner isolated
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get, create, update, delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/tutorMessages/{msgId} {
+      allow list: if isOwner(userId);
+      allow get, create, update, delete: if isOwner(userId) && isValidId(msgId);
+    }
+
+    match /users/{userId}/sessions/{sessionId} {
+      allow list: if isOwner(userId);
+      allow get, create, update, delete: if isOwner(userId) && isValidId(sessionId);
+    }
+
+    // Legacy Captionier subcollections preserved on shared database (owner isolated)
+    match /users/{userId}/generations/{generationId} {
+      allow list: if isOwner(userId);
+      allow get, create, update, delete: if isOwner(userId) && isValidId(generationId);
+    }
+
+    match /users/{userId}/favorites/{favoriteId} {
+      allow list: if isOwner(userId);
+      allow get, create, delete: if isOwner(userId) && isValidId(favoriteId);
+      allow update: if false;
+    }
+
+    match /users/{userId}/presets/{presetId} {
+      allow list: if isOwner(userId);
+      allow get, create, update, delete: if isOwner(userId) && isValidId(presetId);
+    }
+  }
+}

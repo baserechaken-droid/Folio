@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "TimetableEntry": {
+      "title": "TimetableEntry",
+      "description": "A recurring weekly timetable session (lecture, lab, shift, or fixed commitment).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "dayOfWeek": { "type": "integer" },
+        "startMinutes": { "type": "integer" },
+        "endMinutes": { "type": "integer" },
+        "location": { "type": "string" },
+        "category": { "type": "string", "enum": ["TIMETABLE", "FOCUS", "CONTENT", "PERSONAL", "FAITH", "BREAK"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["title", "dayOfWeek", "startMinutes", "endMinutes", "location", "category", "createdAt", "updatedAt"]
+    },
+    "DailyPlan": {
+      "title": "DailyPlan",
+      "description": "A user's planned schedule for a calendar date (YYYY-MM-DD), built around their timetable.",
+      "type": "object",
+      "properties": {
+        "confirmed": { "type": "boolean" },
+        "focusNote": { "type": "string" },
+        "aiSummary": { "type": "string" },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["confirmed", "focusNote", "aiSummary", "items", "createdAt", "updatedAt"]
+    },
+    "FolioClass": {
+      "title": "FolioClass",
+      "description": "A student class entry in Folio's weekly timetable.",
+      "type": "object",
+      "properties": {
+        "courseCode": { "type": "string" },
+        "title": { "type": "string" },
+        "dayOfWeek": { "type": "integer" },
+        "startMinutes": { "type": "integer" },
+        "endMinutes": { "type": "integer" },
+        "room": { "type": "string" },
+        "building": { "type": "string" },
+        "instructor": { "type": "string" },
+        "sessionType": { "type": "string", "enum": ["LECTURE", "LAB", "SEMINAR", "TUTORIAL", "OTHER"] },
+        "colorKey": { "type": "string" },
+        "reminderMinutesOverride": { "type": "integer" },
+        "notes": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dayOfWeek", "startMinutes", "endMinutes"]
+    },
+    "DeadlineItem": {
+      "title": "DeadlineItem",
+      "description": "An assignment, quiz, midterm, final, or project deadline in Folio.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "classId": { "type": "string" },
+        "category": { "type": "string", "enum": ["ASSIGNMENT", "QUIZ", "MIDTERM", "FINAL", "PROJECT"] },
+        "dueEpochMillis": { "type": "integer" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "completed": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "reminderEnabled": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dueEpochMillis"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "A completed study focus sprint in Folio.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "completedAtMillis": { "type": "integer" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "durationMinutes"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user visual theme, morning briefing, reminder lead times, and daily evening planning prompt schedule.",
+      "type": "object",
+      "properties": {
+        "themeId": { "type": "string" },
+        "defaultReminderMinutes": { "type": "integer" },
+        "morningBriefingEnabled": { "type": "boolean" },
+        "morningBriefingHour": { "type": "integer" },
+        "morningBriefingMinute": { "type": "integer" },
+        "deadlineRemindersEnabled": { "type": "boolean" },
+        "eveningPromptEnabled": { "type": "boolean" },
+        "eveningPromptMinutes": { "type": "integer" },
+        "showWeekend": { "type": "boolean" },
+        "semesterLabel": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}/timetable/{entryId}": {
+      "schema": { "$ref": "#/entities/TimetableEntry" },
+      "description": "Per-user recurring weekly timetable sessions."
+    },
+    "/users/{userId}/dailyPlans/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyPlan" },
+      "description": "Per-user next-day and daily plans keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/FolioClass" },
+      "description": "Per-user Folio weekly timetable classes."
+    },
+    "/users/{userId}/deadlines/{deadlineId}": {
+      "schema": { "$ref": "#/entities/DeadlineItem" },
+      "description": "Per-user Folio assignments and exams."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Per-user Folio completed focus sprints."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user Folio preferences and check-in reminder settings."
+    }
+  }
+}

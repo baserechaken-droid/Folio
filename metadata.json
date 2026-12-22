@@ -1,0 +1,8 @@
+{
+  "name": "Folio",
+  "description": "Warm editorial student timetable planner with multi-format AI timetable scanning, smart reminders, deadlines, morning briefings, and a gap-aware focus timer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
